@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 // Proxy: كل طلبات /api تذهب إلى الباك إند أثناء التطوير (تجنباً لقيود CORS والكوكيز عبر HTTP)
