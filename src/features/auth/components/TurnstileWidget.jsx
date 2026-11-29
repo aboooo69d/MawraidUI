@@ -67,6 +67,7 @@ export const TurnstileWidget = forwardRef(function TurnstileWidget(
     onError,
     theme = 'light',
     language = 'ar',
+    size = 'normal',
     className = '',
   },
   ref
@@ -115,6 +116,7 @@ export const TurnstileWidget = forwardRef(function TurnstileWidget(
           action: action || undefined,
           theme,
           language,
+          size,
           callback: (token) => {
             if (!isCancelled && onVerify) onVerify(token)
           },
@@ -142,11 +144,11 @@ export const TurnstileWidget = forwardRef(function TurnstileWidget(
         widgetIdRef.current = null
       }
     }
-  }, [siteKey, action, theme, language])
+  }, [siteKey, action, theme, language, size])
 
   return (
     <div className={`my-3 flex flex-col items-center justify-center ${className}`}>
-      <div ref={containerRef} className="cf-turnstile min-h-[65px] flex items-center justify-center" />
+      <div ref={containerRef} data-size={size} className="cf-turnstile min-h-[65px] flex items-center justify-center" />
       {loadError && (
         <p className="mt-1 text-xs text-rose-500 font-medium">
           تعذر تحميل نظام التحقق الأمني: {loadError}

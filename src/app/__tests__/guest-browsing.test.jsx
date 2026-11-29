@@ -24,7 +24,7 @@ function signIn() {
   fireEvent.change(screen.getByLabelText(/رقم الجوال المسجل/), { target: { value: '770000000' } })
   fireEvent.change(screen.getByLabelText(/كلمة المرور/, { selector: 'input' }), { target: { value: 'test-password' } })
   fireEvent.click(screen.getByRole('button', { name: 'Verify test challenge' }))
-  fireEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول للمنصة' }))
+  fireEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول', exact: true }))
 }
 afterEach(() => {
   vi.restoreAllMocks()
@@ -105,6 +105,66 @@ describe('Guest Gas browsing and order sign-in', () => {
     expect(screen.getByText('نقطة التوزيع رقم 11')).toBeTruthy()
     expect(screen.getByText('صفحة 2 من 2')).toBeTruthy()
     expect(calls).toHaveLength(1)
+  })
+
+  it.each(['refill', 'exchange'])('shows Gas stock with the %s subtype and resumes protected details after sign-in', async (slug) => {
+    // The live API puts the Gas subtype in type.slug and may omit stock_details.
+    const listings = [45, 80, 120].map((available, index) => ({
+      ...STOCK,
+      id: `${slug}-${index}`,
+      address: `نقطة غاز تجريبية ${index + 1}`,
+      available,
+      location: null,
+      type: { id: 1, name: 'مخزون غاز', slug, provider_type_id: 1 },
+      stock_details: null,
+      units: [{ id: 10, name: 'أسطوانة', rate: 1, price: 9500, is_main: true }],
+      balances: [{ unit_id: 10, unit: 'أسطوانة', amount: available }],
+    }))
+    const water = { ...STOCK_WATER, type: { ...STOCK_WATER.type, provider_type_id: 2 } }
+    const otherStocks = ['fuel', 'unknown'].map((otherSlug, index) => ({
+      ...water,
+      id: otherSlug,
+      address: `نقطة خدمة ${otherSlug}`,
+      type: { id: index + 3, name: otherSlug, slug: otherSlug, provider_type_id: index + 3 },
+    }))
+    const { calls } = stubApi(({ url, method }) => {
+      if (url.startsWith('/api/v1/stocks?')) return ok([...listings, water, ...otherStocks], { total: 6, total_pages: 1 })
+      if (url === '/api/v1/auth/login' && method === 'POST') return ok({ role_name: 'consumer' })
+      if (url === '/api/v1/addresses/me/default') return apiError(404, 1700, 'No default')
+      if (url === '/api/v1/addresses/me') return ok([])
+      if (url === `/api/v1/stocks/${listings[0].id}`) {
+        const signedIn = calls.some((call) => call.url === '/api/v1/auth/login' && call.method === 'POST')
+        return signedIn ? ok(listings[0]) : apiError(401, 1106, 'Sign in required')
+      }
+      return apiError(404, 0, 'Unexpected request')
+    })
+
+    render(<App />)
+    openGas()
+    const card = await screen.findByRole('button', { name: /نقطة غاز تجريبية 1/ })
+    expect(screen.getByText('عدد النتائج: 3')).toBeTruthy()
+    expect(screen.queryByText('لا يوجد مخزون متاح حالياً')).toBeNull()
+    expect(screen.queryByRole('button', { name: /حوض الأشراف/ })).toBeNull()
+    expect(screen.queryByText('نقطة خدمة fuel')).toBeNull()
+    expect(screen.queryByText('نقطة خدمة unknown')).toBeNull()
+    expect(within(card).getByText('45')).toBeTruthy()
+    expect(within(card).getByText('9,500')).toBeTruthy()
+    expect(within(card).getByText('متوفر', { exact: true })).toBeTruthy()
+    expect(card.dataset.resource).toBe('gas')
+
+    fireEvent.click(card)
+    expect((await screen.findByRole('alert')).textContent).toContain('يتطلّب عرض المخزون المباشر تسجيل الدخول حاليًا.')
+    expect(calls.every(({ method }) => method === 'GET')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول', exact: true }))
+    signIn()
+
+    const orderButton = await screen.findByRole('button', { name: 'طلب أسطوانة', exact: true })
+    expect(screen.getByRole('heading', { name: 'مخزون غاز', level: 1 })).toBeTruthy()
+    expect(calls.filter(({ url }) => url === `/api/v1/stocks/${listings[0].id}`)).toHaveLength(2)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(orderButton)
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(calls.filter(({ method }) => method === 'POST').map(({ url }) => url)).toEqual(['/api/v1/auth/login'])
   })
 
   it('preserves general authenticated stock discovery and location filters', async () => {
