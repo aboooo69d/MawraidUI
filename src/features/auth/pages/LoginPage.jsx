@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
+import { useFormFeedback } from '../hooks/useFormFeedback'
 import { PHONE_RE } from '../../../shared/constants/regex'
-import { Icons, BrandLogo, Logo, ErrorBanner, Label, PhoneInput, TextInput, PrimaryBtn, BackBtn, ThemeToggle } from '../../../shared/components/ui'
+import { BrandLogo, ErrorBanner, Label, PhoneInput, PrimaryBtn, BackBtn, ThemeToggle } from '../../../shared/components/ui'
+import { FieldMessage, PasswordField, VerificationNotice } from '../components/RegistrationUI'
 import TurnstileWidget from '../components/TurnstileWidget'
 
 export default function Login({ go, onSuccess, onBack, orderSignIn }) {
@@ -10,16 +12,19 @@ export default function Login({ go, onSuccess, onBack, orderSignIn }) {
   const [pass, setPass] = useState('')
   const [err, setErr] = useState(null)
   const [loading, setLoading] = useState(false)
-  const [showPass, setShowPass] = useState(false)
   const [turnstileToken, setTurnstileToken] = useState(null)
   const turnstileRef = useRef(null)
+  const { errors, clearError, reportErrors } = useFormFeedback()
 
   async function submit(e) {
     if (e) e.preventDefault()
+    if (loading) return
     setErr(null)
-    if (!PHONE_RE.test(phone)) return setErr({ code: 2000, message: 'رقم الجوال يجب أن يكون 9 أرقام تبدأ بـ 7' })
-    if (pass.length < 8) return setErr({ code: 2000, message: 'كلمة المرور 8 أحرف على الأقل' })
-    if (!turnstileToken) return setErr({ code: 2000, message: 'يرجى إكمال التحقق الأمني أولاً' })
+    const nextErrors = {}
+    if (!PHONE_RE.test(phone)) nextErrors.phone = 'أدخل رقم جوال يمني صحيحًا من 9 أرقام.'
+    if (pass.length < 8) nextErrors.password = 'أدخل كلمة مرور من 8 أحرف على الأقل.'
+    if (!turnstileToken) nextErrors.verification = 'أكمل التحقق الأمني للمتابعة.'
+    if (!reportErrors(nextErrors)) return
     setLoading(true)
     try {
       const account = await login(phone, pass, turnstileToken)
@@ -48,26 +53,35 @@ export default function Login({ go, onSuccess, onBack, orderSignIn }) {
         </div>
       </div>
 
-      {/* بطاقة تسجيل الدخول الرئيسية */}
-      <div className="max-w-md w-full mx-auto bg-canvas rounded-3xl border border-slate-200/80 mw-auth-card shadow-card fade-in">
-        <Logo
-          title="تسجيل الدخول إلى موارد"
-          subtitle={orderSignIn
+      <main aria-labelledby="login-title" className="max-w-md w-full mx-auto bg-canvas rounded-3xl border border-slate-200/80 mw-auth-card shadow-card fade-in">
+        <div className="mb-6 text-right">
+          <h1 id="login-title" className="mw-h1 text-slate-900">تسجيل الدخول</h1>
+          <p className="mt-2 text-sm text-slate-600">{orderSignIn
             ? 'سجّل الدخول بحساب مستفيد لمتابعة إنشاء طلبك.'
-            : 'أدخل رقم هاتفك وكلمة المرور للوصول إلى حسابك.'}
-        />
+            : 'أدخل رقم جوالك وكلمة المرور للوصول إلى حسابك.'}</p>
+        </div>
 
         <ErrorBanner err={err} />
 
-        <form onSubmit={submit} className="space-y-4 text-right">
+        <form onSubmit={submit} noValidate className="space-y-5 text-right">
           <div>
             <Label req htmlFor="phone">رقم الجوال المسجل</Label>
-            <PhoneInput value={phone} onChange={setPhone} error={!!err} id="phone" />
-            <p className="text-xs text-slate-400 mt-1.5">أدخل 9 أرقام (مثل 77XXXXXXX) بدون رمز الدولة</p>
+            <PhoneInput
+              value={phone}
+              onChange={(value) => { setPhone(value); clearError('phone') }}
+              error={!!errors.phone}
+              id="phone"
+              autoComplete="username"
+              aria-describedby="login-phone-hint"
+              required
+            />
+            <FieldMessage id="login-phone-hint" error={errors.phone}>
+              9 أرقام بدون رمز الدولة، مثل 770000000.
+            </FieldMessage>
           </div>
 
           <div>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
               <Label req htmlFor="password">كلمة المرور</Label>
               <button
                 type="button"
@@ -77,62 +91,51 @@ export default function Login({ go, onSuccess, onBack, orderSignIn }) {
                 نسيت كلمة المرور؟
               </button>
             </div>
-            <div className="relative">
-              <TextInput
-                id="password"
-                type={showPass ? 'text' : 'password'}
-                placeholder="8 أحرف على الأقل"
-                value={pass}
-                onChange={setPass}
-                className="pl-11"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPass(!showPass)}
-                className="absolute left-0 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer min-h-11 min-w-11 grid place-items-center"
-                aria-label={showPass ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
-              >
-                {showPass ? <Icons.EyeOff className="w-4 h-4" /> : <Icons.Eye className="w-4 h-4" />}
-              </button>
-            </div>
+            <PasswordField
+              id="password"
+              value={pass}
+              onChange={(value) => { setPass(value); clearError('password') }}
+              error={errors.password}
+              hintId="login-password-hint"
+              autoComplete="current-password"
+            />
+            <FieldMessage id="login-password-hint" error={errors.password}>
+              كلمة المرور التي اخترتها عند إنشاء الحساب.
+            </FieldMessage>
           </div>
 
+          <VerificationNotice token={turnstileToken} error={errors.verification} />
           <TurnstileWidget
             ref={turnstileRef}
             action="login"
-            onVerify={setTurnstileToken}
+            size="compact"
+            onVerify={(token) => { setTurnstileToken(token); clearError('verification') }}
             onExpire={() => setTurnstileToken(null)}
             onError={() => setTurnstileToken(null)}
           />
 
           <PrimaryBtn type="submit" loading={loading} disabled={!turnstileToken || loading}>
-            تسجيل الدخول للمنصة
+            تسجيل الدخول
           </PrimaryBtn>
         </form>
 
-        <div className="mt-8 pt-6 border-t border-slate-100 text-center">
-          <p className="text-xs text-slate-600 mb-3">ليس لديك حساب مسجل في منصة موارد؟</p>
-          <div className="grid grid-cols-2 gap-2 text-xs font-bold">
-            <button
-              onClick={() => go('register-consumer')}
-              className="py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-canvas hover:border-mawarid-500 text-slate-700 hover:text-mawarid-700 transition flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Icons.User className="w-3.5 h-3.5" />
-              <span>تسجيل مواطن / أسرة</span>
-            </button>
-            <button
-              onClick={() => go('register-provider')}
-              className="py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-canvas hover:border-mawarid-500 text-slate-700 hover:text-mawarid-700 transition flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Icons.Business className="w-3.5 h-3.5" />
-              <span>تسجيل وكيل خدمة</span>
+        <section aria-labelledby="new-account-title" className="mt-6 border-t border-slate-200 pt-5 text-center">
+          <h2 id="new-account-title" className="text-sm font-bold text-slate-800">جديد في موارد؟</h2>
+          <p className="mt-1 mb-3 text-sm text-slate-600">أنشئ حساب مستفيد لطلب الموارد الأساسية.</p>
+          <button type="button" onClick={() => go('register-consumer')} className="mw-button mw-button-secondary w-full">
+            إنشاء حساب مستفيد
+          </button>
+          <div className="mt-4">
+            <p className="text-xs text-slate-500">تقدم خدمات التوزيع وتريد إدارة المخزون والطلبات؟</p>
+            <button type="button" onClick={() => go('register-provider')} className="min-h-11 rounded-lg px-2 text-sm font-bold text-mawarid-700 hover:underline">
+              إنشاء حساب مقدم خدمة
             </button>
           </div>
-        </div>
-      </div>
+        </section>
+      </main>
 
       <div className="text-center text-[11px] text-slate-400 py-4">
-        منظومة موارد المركزية — حماية الموارد وضمان التوزيع العادل في مدينة تعز
+        موارد — مدينة تعز
       </div>
     </div>
   )

@@ -24,7 +24,7 @@ function signIn() {
   fireEvent.change(screen.getByLabelText(/رقم الجوال المسجل/), { target: { value: '770000000' } })
   fireEvent.change(screen.getByLabelText(/كلمة المرور/, { selector: 'input' }), { target: { value: 'test-password' } })
   fireEvent.click(screen.getByRole('button', { name: 'Verify test challenge' }))
-  fireEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول للمنصة' }))
+  fireEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول', exact: true }))
 }
 afterEach(() => {
   vi.restoreAllMocks()
